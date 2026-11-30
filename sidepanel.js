@@ -1358,12 +1358,13 @@
     const entries = (payload.entries || []).filter((e) => e.href !== item.spotify);
     return { ...payload, entries: [{ service: "spotify", href: item.spotify }, ...entries] };
   }
-  const essentialItems = (done) => (globalThis.EYM_ESSENTIAL || []).map(([artist, title]) => plItem(done, { artist, title }));
+  const builtinItems = (list, done) => (list || []).map(([artist, title]) => plItem(done, { artist, title }));
+  const essentialItems = (done) => builtinItems(globalThis.EYM_ESSENTIAL, done);
   const plCache = new Map(); // playlist id -> albums (kept while the panel is open)
   SOURCES.playlists = async () => {
     const done = await doneIndex();
     const rl = await api.runtime.sendMessage({ type: "to-rym", tabId: current && current.tabId, msg: { type: "fetch-rymlists" } }).catch(() => null);
-    return { items: essentialItems(done), done, rymLists: (rl && rl.lists) || [], rymError: rl && rl.error };
+    return { items: essentialItems(done), items21: builtinItems(globalThis.EYM_ESSENTIAL_21, done), done, rymLists: (rl && rl.lists) || [], rymError: rl && rl.error };
   };
   // Keep the faded rows and the "N to go" counts in step with what you rate/review while the panel is open.
   let plTimer;
@@ -1476,13 +1477,16 @@
       return wrap;
     };
     const doneSet = result.done || new Set();
-    const left = result.items.filter((i) => !i.rated).length;
-    const ess = addPlaylist("Essential albums", "", `${result.items.length} albums · ${left} to go`, async () => {
-      const d = await doneIndex();
-      for (const it of result.items) it.rated = isDone(d, it);
-      return { items: result.items };
-    }, async () => result.items[0]);
-    ess._items = result.items;
+    for (const [name, items] of [["Essential albums", result.items], ["Essential albums of the 21st century", result.items21 || []]]) {
+      if (!items.length) continue;
+      const left = items.filter((i) => !i.rated).length;
+      const w = addPlaylist(name, "", `${items.length} albums · ${left} to go`, async () => {
+        const d = await doneIndex();
+        for (const it of items) it.rated = isDone(d, it);
+        return { items };
+      }, async () => items[0]);
+      w._items = items;
+    }
     for (const l of result.rymLists || []) {
       addPlaylist(l.name, "", `RYM list · ${l.owner}${l.fav ? " · favorited" : ""}`, async () => {
         let list = plCache.get(l.path);
