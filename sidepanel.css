@@ -1284,3 +1284,7 @@ a.sp-artist {
 .pl-head .dice { position: static; transform: none; flex: none; }
 .pl-head img.noart { visibility: visible; background: #2a2a2a; }
 .sp-year { color: var(--muted); font-size: 0.85em; opacity: 0.8; margin-top: 1px; }
+.pl-folder-head { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--muted); font: inherit; font-weight: 600; padding: 8px 4px; cursor: pointer; }
+.pl-folder-head::before { content: "▸ "; }
+.pl-folder.open > .pl-folder-head::before { content: "▾ "; }
+.pl-folder-box { padding-left: 10px; }

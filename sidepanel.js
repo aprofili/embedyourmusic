@@ -1362,10 +1362,8 @@
   const plCache = new Map(); // playlist id -> albums (kept while the panel is open)
   SOURCES.playlists = async () => {
     const done = await doneIndex();
-    const sp = (await api.runtime.sendMessage({ type: "spotify-playlists" }).catch(() => null)) || {};
-    const st = await api.runtime.sendMessage({ type: "spotify-status" }).catch(() => null);
     const rl = await api.runtime.sendMessage({ type: "to-rym", tabId: current && current.tabId, msg: { type: "fetch-rymlists" } }).catch(() => null);
-    return { items: essentialItems(done), done, rymLists: (rl && rl.lists) || [], rymError: rl && rl.error, playlists: sp.playlists || [], scopeOk: !!sp.scopeOk, connected: !!(st && st.connected), error: sp.error };
+    return { items: essentialItems(done), done, rymLists: (rl && rl.lists) || [], rymError: rl && rl.error };
   };
   // Keep the faded rows and the "N to go" counts in step with what you rate/review while the panel is open.
   let plTimer;
@@ -1424,7 +1422,7 @@
       if (cover) img.src = cover;
       else first().then((it) => (it && it.artUrl ? ((stage = 0), (img.src = it.artUrl)) : spotify(it)));
     };
-    const addPlaylist = (name, image, count, load, firstItem) => {
+    const addPlaylist = (name, image, count, load, firstItem, into = body) => {
       const wrap = mk("div", "pl");
       const head = mk("div", "pl-head");
       const img = mk("img");
@@ -1474,7 +1472,7 @@
         e.stopPropagation();
         dice("playlist", acc, await albums());
       });
-      body.append(wrap);
+      into.append(wrap);
       return wrap;
     };
     const doneSet = result.done || new Set();
@@ -1504,34 +1502,58 @@
         return r && r.items && r.items[0];
       });
     }
-    for (const p of result.playlists) {
-      addPlaylist(p.name, p.image, `${p.total} tracks${p.owner ? " · " + p.owner : ""}`, async () => {
-        let list = plCache.get(p.id);
-        if (!list) {
-          const r = await api.runtime.sendMessage({ type: "spotify-playlist-items", id: p.id }).catch(() => null);
-          if (!r || !r.items) return { message: `Couldn't read that playlist (${(r && r.error) || "no response"}).` };
-          list = r.items;
-          plCache.set(p.id, list);
-        }
-        const d = (await doneIndex()) || doneSet;
-        const items = list.map((x) => plItem(d, x));
-        return items.length ? { items } : { message: "No albums in this playlist." };
-      });
-    }
+    // Spotify playlists: a collapsed folder that isn't loaded (slow, rarely used) until it's opened.
+    const folder = mk("div", "pl-folder");
+    const fhead = mk("button", "pl-folder-head", "Spotify playlists");
+    fhead.type = "button";
+    const fbox = mk("div", "pl-folder-box");
+    fbox.hidden = true;
+    folder.append(fhead, fbox);
+    body.append(folder);
+    let loaded = false;
+    const loadSpotify = async () => {
+      fbox.textContent = "Loading…";
+      const sp = (await api.runtime.sendMessage({ type: "spotify-playlists" }).catch(() => null)) || {};
+      const st = await api.runtime.sendMessage({ type: "spotify-status" }).catch(() => null);
+      fbox.textContent = "";
+      const connected = !!(st && st.connected);
+      if (connected && sp.scopeOk && !(sp.playlists || []).length) fbox.append(mk("p", "hint", "No saved playlists."));
+      for (const p of sp.playlists || []) {
+        addPlaylist(p.name, p.image, `${p.total} tracks${p.owner ? " · " + p.owner : ""}`, async () => {
+          let list = plCache.get(p.id);
+          if (!list) {
+            const r = await api.runtime.sendMessage({ type: "spotify-playlist-items", id: p.id }).catch(() => null);
+            if (!r || !r.items) return { message: `Couldn't read that playlist (${(r && r.error) || "no response"}).` };
+            list = r.items;
+            plCache.set(p.id, list);
+          }
+          const d = await doneIndex();
+          const items = list.map((x) => plItem(d, x));
+          return items.length ? { items } : { message: "No albums in this playlist." };
+        }, null, fbox);
+      }
+      if (!connected || !sp.scopeOk) {
+        fbox.append(mk("p", "hint", connected ? "Spotify needs permission to read your playlists." : "Connect Spotify to see your playlists."));
+        const b = mk("button", "more", connected ? "Allow reading playlists" : "Connect Spotify");
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          const r = await api.runtime.sendMessage({ type: "spotify-connect" }).catch(() => null);
+          if (r && r.ok) loadSpotify();
+          else b.textContent = `Couldn't connect: ${(r && r.error) || "cancelled"}`;
+        });
+        fbox.append(b);
+      }
+      refreshPlaylists();
+    };
+    fhead.addEventListener("click", () => {
+      fbox.hidden = !fbox.hidden;
+      folder.classList.toggle("open", !fbox.hidden);
+      if (!fbox.hidden && !loaded) {
+        loaded = true;
+        loadSpotify();
+      }
+    });
     refreshPlaylists();
-    if (result.connected && !result.scopeOk) {
-      const row = mk("div", "retry-row");
-      row.append(mk("p", "hint", result.connected ? "Spotify needs permission to read your playlists." : "Connect Spotify to see your playlists."));
-      const b = mk("button", "more", result.connected ? "Allow reading playlists" : "Connect Spotify");
-      b.type = "button";
-      b.addEventListener("click", async () => {
-        const r = await api.runtime.sendMessage({ type: "spotify-connect" }).catch(() => null);
-        if (r && r.ok) openList(acc);
-        else b.textContent = `Couldn't connect: ${(r && r.error) || "cancelled"}`;
-      });
-      row.append(b);
-      body.append(row);
-    }
   }
 
   function fillList(acc, kind, result) {
