@@ -666,7 +666,7 @@ const ACCOUNT_KEY = "eym:account"; // { token, username, last, error } (kept out
 const BACKUP_KEYS = [
   "sidebar:played", "sidebar:last", "sidebar:reviews", "sidebar:resume", "sidebar:repeat", "sidebar:chartsel",
   "sidebar:charts-saved", "sidebar:charts-seen", "sidebar:listenqueue", "sidebar:lastlistened", "sidebar:ratings",
-  "sidebar:ids", "sidebar:user", "sidebar:volume",
+  "sidebar:ids", "sidebar:user", "sidebar:volume", "sidebar:cuts",
 ];
 const BACKUP_MAX_CHARS = 1_400_000;
 const PLAYED_KEEP = 100;

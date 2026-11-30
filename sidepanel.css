@@ -1288,3 +1288,12 @@ a.sp-artist {
 .pl-folder-head::before { content: "▸ "; }
 .pl-folder.open > .pl-folder-head::before { content: "▾ "; }
 .pl-folder-box { padding-left: 10px; }
+
+/* Collapsed bonus-track tail */
+.sp-cut { display: flex; align-items: center; gap: 6px; padding: 5px 8px; margin: 2px 0; border-top: 1px dashed color-mix(in srgb, var(--sp-a) 45%, transparent); color: var(--muted); font-size: 12px; }
+.sp-cut-grip { cursor: grab; touch-action: none; user-select: none; padding: 0 4px; letter-spacing: -2px; }
+.sp-cut-label { cursor: pointer; flex: 1; }
+.sp-cut-none { opacity: 0.35; border-top-style: dotted; }
+.sp-cut-none .sp-cut-label { cursor: default; }
+.sp-cut-drag { opacity: 1; border-top-style: solid; }
+.sp-row[hidden] { display: none; }

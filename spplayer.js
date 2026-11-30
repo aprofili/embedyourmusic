@@ -326,6 +326,87 @@
     }
     paintCount();
 
+    // ---- bonus tracks: a collapsed tail (live / demo / bonus songs) that never plays unless you open it ----
+    // The collapse point is found automatically (a second disc of extras, or a run of live/demo/bonus songs at the
+    // end) and can be dragged elsewhere; the choice is remembered per album.
+    const EXTRA = /\b(live|demos?|remix(ed)?|bonus|acoustic|sessions?|alternate|outtakes?|rehearsals?|instrumental|unreleased|b-?sides?|take \d+)\b/i;
+    const detectCut = () => {
+      const len = tracks.length;
+      const d2 = tracks.findIndex((t) => (t.disc || 1) > 1);
+      if (d2 >= 5) {
+        const rest = tracks.slice(d2);
+        if (rest.filter((t) => EXTRA.test(t.name)).length * 2 >= rest.length) return d2;
+      }
+      let s = len;
+      while (s > 0 && EXTRA.test(tracks[s - 1].name)) s--;
+      return len - s >= 2 && s >= 5 ? s : len;
+    };
+    let cuts = {};
+    try {
+      cuts = ((await api.storage.local.get("sidebar:cuts")) || {})["sidebar:cuts"] || {};
+    } catch {}
+    let cut = Number.isInteger(cuts[engKey]) && cuts[engKey] >= 1 && cuts[engKey] <= tracks.length ? cuts[engKey] : detectCut();
+    const divider = el("div", "sp-cut");
+    const grip = el("span", "sp-cut-grip", "⋮⋮");
+    grip.title = "Drag to move where the extra songs start";
+    const cutLabel = el("span", "sp-cut-label");
+    divider.append(grip, cutLabel);
+    let showExtra = false;
+    const playLimit = () => (cut < tracks.length && !showExtra ? cut : 0);
+    const applyCut = () => {
+      const len = tracks.length;
+      list.insertBefore(divider, cut < len ? rows[cut].row : null);
+      rows.forEach((r, i) => (r.row.hidden = cut < len && !showExtra && i >= cut));
+      divider.classList.toggle("sp-cut-open", showExtra);
+      divider.classList.toggle("sp-cut-none", cut >= len);
+      cutLabel.textContent = cut >= len ? "drag up to collapse bonus songs" : `${showExtra ? "▾" : "▸"} ${len - cut} extra song${len - cut === 1 ? "" : "s"}${showExtra ? "" : " (collapsed, skipped)"}`;
+      divider.hidden = len < 6;
+    };
+    const saveCut = () => {
+      cuts = { ...cuts, [engKey]: cut };
+      api.storage.local.set({ "sidebar:cuts": cuts }).catch(() => {});
+    };
+    cutLabel.addEventListener("click", () => {
+      if (cut >= tracks.length) return;
+      showExtra = !showExtra;
+      applyCut();
+      if (typeof command === "function" && started) command({ cmd: "limit", n: playLimit() });
+      loadCmd.limit = playLimit();
+    });
+    grip.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      grip.setPointerCapture && grip.setPointerCapture(ev.pointerId);
+      showExtra = true; // everything visible while dragging
+      rows.forEach((r) => (r.row.hidden = false));
+      divider.classList.add("sp-cut-drag");
+      const move = (m) => {
+        let n = 0;
+        for (const r of rows) {
+          const b = r.row.getBoundingClientRect();
+          if (m.clientY > b.top + b.height / 2) n++;
+        }
+        n = Math.max(1, Math.min(tracks.length, n));
+        if (n !== cut) {
+          cut = n;
+          list.insertBefore(divider, cut < tracks.length ? rows[cut].row : null);
+        }
+      };
+      const up = () => {
+        grip.removeEventListener("pointermove", move);
+        grip.removeEventListener("pointerup", up);
+        grip.removeEventListener("pointercancel", up);
+        divider.classList.remove("sp-cut-drag");
+        showExtra = false;
+        saveCut();
+        applyCut();
+        loadCmd.limit = playLimit();
+        if (started) command({ cmd: "limit", n: playLimit() });
+      };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up);
+      grip.addEventListener("pointercancel", up);
+    });
+
     // ---- album save ----
     if (kind === "album") {
       let saved = null;
@@ -475,12 +556,14 @@
     embedBtn.title = driver.remote ? "Open on Spotify" : "Show Spotify's own player";
 
     // Already playing this release (the panel was closed and reopened): pick up where it is.
-    const loadCmd = { cmd: "load", key: engKey, rymId: payload.id || "", href: payload.href || "", title: payload.title || "", artist: payload.artist || "", tracks: tracks.map((t) => ({ id: t.id, ms: t.ms })) };
+    const loadCmd = { cmd: "load", key: engKey, rymId: payload.id || "", href: payload.href || "", title: payload.title || "", artist: payload.artist || "", tracks: tracks.map((t) => ({ id: t.id, ms: t.ms })), limit: playLimit() };
+    applyCut();
     const cur = await driver.cmd({ cmd: "get" });
     if (cur && cur.key === engKey && cur.idx >= 0) {
       if (driver.setLoad) driver.setLoad(loadCmd); // (so a vanished engine can be rebuilt from this)
       S = cur;
       started = true;
+      command({ cmd: "limit", n: playLimit() });
     } else {
       S = (await driver.cmd(loadCmd)) || S;
       // Start the first song's embed now (paused unless this was asked for) and wait until it answers, so the

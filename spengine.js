@@ -11,6 +11,7 @@
     host.append(frame);
 
     let tracks = [];
+    let limit = Infinity; // songs past this many are collapsed on the panel: never played on their own
     let key = "";
     let rymId = "";
     let about = { href: "", title: "", artist: "" }; // the RYM release (for play history)
@@ -124,6 +125,7 @@
       rymId = m.rymId || "";
       about = { href: m.href || "", title: m.title || "", artist: m.artist || "" };
       tracks = (m.tracks || []).map((t) => ({ id: t.id, ms: t.ms }));
+      limit = m.limit > 0 ? m.limit : Infinity;
     }
 
     // What the embed is really doing is the truth; we steer it toward `want` with "toggle" (the command that is known
@@ -154,7 +156,7 @@
 
     // The song ran out: on to the next one; after the last, back to song 1 (playing again only with repeat on).
     function finished() {
-      if (idx + 1 < tracks.length) return select(idx + 1, true);
+      if (idx + 1 < Math.min(tracks.length, limit)) return select(idx + 1, true);
       return select(0, repeat);
     }
 
@@ -229,10 +231,11 @@
         if (m.cmd === "load") load(m);
         else if (m.cmd === "select") select(m.i, m.autoplay, m.startMs);
         else if (m.cmd === "repeat") repeat = !!m.on;
+        else if (m.cmd === "limit") limit = m.n > 0 ? m.n : Infinity;
         else if (m.cmd === "toggle") toggle();
         else if (m.cmd === "seek") seek(m.frac);
         else if (m.cmd === "next") {
-          if (idx + 1 < tracks.length) select(idx + 1, true);
+          if (idx + 1 < Math.min(tracks.length, limit)) select(idx + 1, true);
         } else if (m.cmd === "prev") {
           if (idx > 0) select(st.pos > 3000 ? idx : idx - 1, true);
         }
